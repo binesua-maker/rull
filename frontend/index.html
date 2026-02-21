@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Breakout Screener</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="header">
+    <div class="header-left">
+        <div class="logo"><span class="icon">📊</span><span>Breakout Screener</span></div>
+        <div class="status-badge"><span class="status-dot" id="statusDot"></span><span id="statusText">Connecting...</span></div>
+    </div>
+    <div class="header-right">
+        <div class="tf-tabs">
+            <button class="tf-tab" data-tf="15m">15m</button>
+            <button class="tf-tab active" data-tf="1h">1h</button>
+            <button class="tf-tab" data-tf="4h">4h</button>
+            <button class="tf-tab tf-tab-multi" data-tf="multi">🔥 MULTI</button>
+        </div>
+        <button class="btn" id="btnFutures" title="Только фьючерсные пары (F)">📋 Futures</button>
+        <button class="btn" id="btnRefresh" title="Принудительный скан (R)">🔄 Scan</button>
+        <button class="sound-toggle" id="btnSound" title="Звук (S)">🔔</button>
+        <button class="btn" id="btnSettings">⚙️</button>
+    </div>
+</header>
+
+<div class="stats-bar">
+    <div class="stat-card"><span class="stat-icon">📡</span><div class="stat-info"><span class="stat-label">Сигналов</span><span class="stat-value" id="statTotal">0</span></div></div>
+    <div class="stat-card"><span class="stat-icon">🟢</span><div class="stat-info"><span class="stat-label">Пробои ↑</span><span class="stat-value green" id="statBreakUp">0</span></div></div>
+    <div class="stat-card"><span class="stat-icon">🔴</span><div class="stat-info"><span class="stat-label">Пробои ↓</span><span class="stat-value red" id="statBreakDown">0</span></div></div>
+    <div class="stat-card"><span class="stat-icon">🟡</span><div class="stat-info"><span class="stat-label">Ложные</span><span class="stat-value yellow" id="statFake">0</span></div></div>
+    <div class="stat-card"><span class="stat-icon">🔵</span><div class="stat-info"><span class="stat-label">Пар скан.</span><span class="stat-value" id="statPairs">0</span></div></div>
+    <div class="stat-card"><span class="stat-icon">⏱️</span><div class="stat-info"><span class="stat-label">Обновлено</span><span class="stat-value" id="statTime" style="font-size:14px">—</span></div></div>
+</div>
+
+<div class="filters-bar">
+    <div class="filter-group"><label for="filterSignal">Сигнал:</label>
+        <select class="filter-select" id="filterSignal">
+            <option value="all">Все сигналы</option>
+            <option value="BREAKOUT_UP">🟢 Пробой вверх</option>
+            <option value="BREAKOUT_DOWN">🔴 Пробой вниз</option>
+            <option value="FAKE_RETURN">🟡 Ложный (возврат)</option>
+            <option value="FAKE_PINBAR">🟡 Ложный (пин-бар)</option>
+        </select>
+    </div>
+    <div class="filter-group"><label for="filterVolume">Мин. объём (x):</label>
+        <input type="number" class="filter-input" id="filterVolume" value="1.0" min="0.5" max="10" step="0.1">
+    </div>
+    <div class="filter-group"><label for="filterSearch">Поиск:</label>
+        <input type="text" class="filter-input" id="filterSearch" placeholder="BTC, ETH..." style="width:130px">
+    </div>
+    <div class="filter-group"><label for="filterSort">Сортировка:</label>
+        <select class="filter-select" id="filterSort">
+            <option value="volume_ratio">📊 Объём сигнала</option>
+            <option value="volume_usdt">💰 Суточный объём</option>
+            <option value="change_pct">📈 Изменение %</option>
+            <option value="symbol">🔤 Имя пары</option>
+        </select>
+    </div>
+    <div class="filter-group"><label for="filterDirection">Направление:</label>
+        <select class="filter-select" id="filterDirection">
+            <option value="all">Все</option>
+            <option value="long">🟢 Только Long</option>
+            <option value="short">🔴 Только Short</option>
+        </select>
+    </div>
+</div>
+
+<div class="main-content">
+    <div id="loadingState" class="loading-container">
+        <div class="spinner"></div>
+        <div class="loading-text">Сканирование криптопар на Binance...</div>
+        <div class="loading-text" style="font-size:12px;color:var(--text-muted);margin-top:4px">Анализ уровней, объёмов и паттернов пробоев</div>
+    </div>
+    <div id="emptyState" class="empty-state" style="display:none">
+        <div class="empty-icon">🔍</div>
+        <h3>Сигналов не найдено</h3>
+        <p style="margin-top:8px;color:var(--text-muted)">Попробуйте изменить фильтры или дождитесь скана</p>
+        <button class="btn btn-primary" style="margin-top:16px" onclick="document.getElementById('btnRefresh').click()">🔄 Сканировать</button>
+    </div>
+    <table class="signals-table" id="signalsTable" style="display:none">
+        <thead><tr>
+            <th>#</th><th>Пара</th><th>Сигнал</th><th>Уровень</th>
+            <th>Объём</th><th>24h %</th><th>Мини-график</th><th>Описание</th>
+        </tr></thead>
+        <tbody id="signalsBody"></tbody>
+    </table>
+</div>
+
+<!-- DETAIL PANEL -->
+<div class="detail-panel" id="detailPanel">
+    <div class="detail-header">
+        <div>
+            <h2 id="detailSymbol" style="margin:0">BTCUSDT</h2>
+            <div style="display:flex;align-items:center;gap:12px;margin-top:4px">
+                <span id="detailPrice" style="color:var(--text-secondary);font-size:16px;font-family:monospace"></span>
+                <span id="detailChange" style="font-size:13px;font-weight:600"></span>
+            </div>
+        </div>
+        <button class="detail-close" id="detailClose" title="Закрыть (Esc)">&times;</button>
+    </div>
+
+    <div class="detail-chart"><canvas id="detailChartCanvas" width="476" height="280"></canvas></div>
+
+    <div style="padding:0 20px;display:flex;gap:6px;margin-bottom:12px">
+        <button class="btn detail-tf-btn" data-detail-tf="15m">15m</button>
+        <button class="btn detail-tf-btn active" data-detail-tf="1h">1h</button>
+        <button class="btn detail-tf-btn" data-detail-tf="4h">4h</button>
+    </div>
+
+    <!-- CONFLUENCE SECTION (скрыта по умолчанию) -->
+    <div id="detailConfluence" style="display:none;padding:0 20px 16px">
+        <h3 style="margin-bottom:12px;font-size:14px;color:var(--purple)">🔥 Мульти-ТФ конфлюенция</h3>
+
+        <div class="level-row" style="flex-direction:column;align-items:flex-start;gap:10px;background:rgba(188,140,255,0.08);border-color:rgba(188,140,255,0.2)">
+            <div style="display:flex;justify-content:space-between;width:100%;align-items:center">
+                <span style="color:var(--text-muted);font-size:12px">Направление:</span>
+                <span id="confDirection"></span>
+            </div>
+            <div style="display:flex;justify-content:space-between;width:100%;align-items:center">
+                <span style="color:var(--text-muted);font-size:12px">Конфлюенция:</span>
+                <span id="confScore" style="font-weight:700;color:var(--purple)"></span>
+            </div>
+            <div style="display:flex;justify-content:space-between;width:100%;align-items:center">
+                <span style="color:var(--text-muted);font-size:12px">Сила сигнала:</span>
+                <span id="confStrength" style="font-weight:700;color:var(--yellow)"></span>
+            </div>
+        </div>
+
+        <h4 style="margin:16px 0 8px;font-size:13px;color:var(--text-secondary)">📊 Сигналы по ТФ</h4>
+        <div id="confTimeframes"></div>
+
+        <h4 style="margin:16px 0 8px;font-size:13px;color:var(--text-secondary)">🎯 Совпадающие уровни</h4>
+        <div id="confMatchingLevels"></div>
+    </div>
+
+    <div class="detail-levels">
+        <h3 style="margin-bottom:12px;font-size:14px;color:var(--text-secondary)">📐 Уровни</h3>
+        <div id="detailLevelsList"></div>
+    </div>
+
+    <div style="padding:0 20px 20px">
+        <h3 style="margin-bottom:12px;font-size:14px;color:var(--text-secondary)">🎯 Сигналы</h3>
+        <div id="detailSignalsList"></div>
+    </div>
+
+    <div style="padding:0 20px 20px">
+        <h3 style="margin-bottom:12px;font-size:14px;color:var(--text-secondary)">📊 Информация</h3>
+        <div class="level-row" style="flex-direction:column;align-items:flex-start;gap:8px">
+            <div style="display:flex;justify-content:space-between;width:100%"><span style="color:var(--text-muted);font-size:12px">Суточный объём:</span><span id="detailVolume" style="font-weight:600;font-size:13px"></span></div>
+            <div style="display:flex;justify-content:space-between;width:100%"><span style="color:var(--text-muted);font-size:12px">Уровней:</span><span id="detailLevelCount" style="font-weight:600;font-size:13px"></span></div>
+            <div style="display:flex;justify-content:space-between;width:100%"><span style="color:var(--text-muted);font-size:12px">Сигналов:</span><span id="detailSignalCount" style="font-weight:600;font-size:13px"></span></div>
+        </div>
+    </div>
+
+    <div style="padding:0 20px 24px;display:flex;gap:10px;flex-wrap:wrap">
+        <a id="tradingviewLink" href="#" target="_blank" class="btn btn-primary" style="flex:1;text-decoration:none;justify-content:center">📈 TradingView</a>
+        <a id="binanceLink" href="#" target="_blank" class="btn" style="flex:1;text-decoration:none;justify-content:center">🟡 Binance</a>
+    </div>
+</div>
+
+<div class="detail-overlay" id="detailOverlay"></div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-overlay" id="settingsModal">
+    <div class="modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+            <h2 style="margin:0">⚙️ Настройки</h2>
+            <button class="detail-close" onclick="document.getElementById('settingsModal').classList.remove('open')" style="position:static">&times;</button>
+        </div>
+        <div class="setting-row"><div class="setting-label"><span class="setting-name">Множитель объёма</span><span class="setting-desc">Объём > SMA(20) × X</span></div><input type="number" class="setting-input" id="setVolumeMult" value="1.3" min="0.5" max="5" step="0.1"></div>
+        <div class="setting-row"><div class="setting-label"><span class="setting-name">Свечей для возврата (N)</span><span class="setting-desc">Ложный пробой: возврат за N свечей</span></div><input type="number" class="setting-input" id="setReturnCandles" value="3" min="1" max="10" step="1"></div>
+        <div class="setting-row"><div class="setting-label"><span class="setting-name">Пин-бар: хвост</span><span class="setting-desc">Мин. доля хвоста от свечи</span></div><input type="number" class="setting-input" id="setPinbarRatio" value="0.6" min="0.3" max="0.9" step="0.05"></div>
+        <div class="setting-row"><div class="setting-label"><span class="setting-name">Касания уровня</span><span class="setting-desc">Мин. касаний для подтверждения</span></div><input type="number" class="setting-input" id="setMinTouches" value="2" min="1" max="10" step="1"></div>
+        <div class="setting-row"><div class="setting-label"><span class="setting-name">Хвост для уровня</span><span class="setting-desc">Wick rejection ratio</span></div><input type="number" class="setting-input" id="setWickRatio" value="0.6" min="0.3" max="0.9" step="0.05"></div>
+        <div class="setting-row"><div class="setting-label"><span class="setting-name">Мин. объём (USDT)</span><span class="setting-desc">Суточный объём торгов</span></div><input type="number" class="setting-input" id="setMinVolume" value="5000000" min="100000" step="1000000" style="width:120px"></div>
+        <div style="display:flex;gap:10px;margin-top:24px;justify-content:flex-end">
+            <button class="btn" id="settingsReset" onclick="document.getElementById('setVolumeMult').value='1.3';document.getElementById('setReturnCandles').value='3';document.getElementById('setPinbarRatio').value='0.6';document.getElementById('setMinTouches').value='2';document.getElementById('setWickRatio').value='0.6';document.getElementById('setMinVolume').value='5000000'">🔄 Сброс</button>
+            <button class="btn" id="settingsCancel">Отмена</button>
+            <button class="btn btn-primary" id="settingsSave">💾 Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<div id="toastContainer" style="position:fixed;top:70px;right:20px;z-index:500;display:flex;flex-direction:column;gap:8px;pointer-events:none"></div>
+
+<div style="position:fixed;bottom:12px;right:12px;z-index:50;font-size:10px;color:var(--text-muted);background:var(--bg-secondary);padding:6px 10px;border-radius:6px;border:1px solid var(--border);opacity:0.6">
+    ⌨️ 1/2/3=TF 4=Multi R=Scan S=Sound F=Futures Ctrl+K=Search Esc=Close
+</div>
+
+<script src="app.js"></script>
+
+<script>
+document.getElementById("detailOverlay").addEventListener("click",function(){
+    document.getElementById("detailPanel").classList.remove("open");
+    this.classList.remove("open");
+});
+</script>
+
+<style>
+@keyframes slideIn{from{opacity:0;transform:translateX(100px)}to{opacity:1;transform:translateX(0)}}
+.detail-overlay{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:190}
+.detail-overlay.open{display:block}
+@keyframes rowHighlight{0%{background:rgba(63,185,80,0.15)}100%{background:transparent}}
+.signals-table tbody tr.new-signal{animation:rowHighlight 3s ease-out}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg-primary)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.detail-tf-btn{padding:4px 12px;font-size:12px}
+.detail-tf-btn.active{background:var(--blue);border-color:var(--blue);color:white}
+::selection{background:rgba(88,166,255,0.3);color:var(--text-primary)}
+.filter-select:focus,.filter-input:focus,.setting-input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px rgba(88,166,255,0.2)}
+#btnFutures.active{background:var(--yellow-bg);border-color:var(--yellow);color:var(--yellow)}
+.futures-badge{font-size:9px;background:var(--yellow-bg);color:var(--yellow);padding:1px 4px;border-radius:3px;margin-left:4px;border:1px solid rgba(210,153,34,0.3)}
+
+/* MULTI TAB */
+.tf-tab-multi{background:rgba(188,140,255,0.1);color:var(--purple);border:1px solid rgba(188,140,255,0.3)}
+.tf-tab-multi:hover{background:rgba(188,140,255,0.2)}
+.tf-tab-multi.active{background:var(--purple)!important;color:white!important;border-color:var(--purple)!important}
+
+/* TF BADGE */
+.tf-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-hover);color:var(--text-primary);border:1px solid var(--border)}
+
+/* MATCH LEVEL */
+.match-level{display:inline-block;font-family:monospace;font-size:12px;background:rgba(188,140,255,0.1);border:1px solid rgba(188,140,255,0.3);padding:2px 6px;border-radius:4px;color:var(--purple);margin:2px}
+
+@media(max-width:768px){.detail-panel.open~.detail-overlay{display:block}}
+</style>
+
+</body>
+</html>
